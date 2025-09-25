@@ -1,0 +1,49 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Distribution / packaging
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual environments
+venv/
+ENV/
+env/
+.venv/
+.ENV/
+
+# Flask / Django stuff
+instance/
+.webassets-cache
+
+# Configuration / secrets
+*.ini
+*.cfg
+*.env
+*.log
+
+# Databases
+*.db
+*.sqlite3
+
+# VS Code
+.vscode/
+
+# MacOS
+.DS_Store
