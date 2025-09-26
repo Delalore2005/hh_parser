@@ -1,6 +1,6 @@
 import json
 from flask import Blueprint, render_template, redirect
-from flask_table import Table, Col, LinkCol
+# from flask_table import Table, Col, LinkCol
 from sqlalchemy import desc
 from flask import session, request, flash
 import hh_parser.parser_app.hhrequest as hr
@@ -43,8 +43,17 @@ def requests():
         # Обработка формы по запросу
         if request.method == "POST":
             # Достаем нужные данные из формы запроса
-            region = request.form["Region"]
-            text_request = request.form["Request"]
+            region = request.form.get("Region", "").strip()
+            text_request = request.form.get("Request", "").strip()
+            
+            # Валидация входных данных
+            if not region or len(region) < 2 or len(region) > 100:
+                flash("Пожалуйста, укажите корректное название региона")
+                return render_template("requests.html")
+            
+            if not text_request or len(text_request) < 2 or len(text_request) > 150:
+                flash("Пожалуйста, укажите корректный запрос (2-150 символов)")
+                return render_template("requests.html")
             o_hhrequest = hr.HHRequest(None)
             try:
                 # Проверяем правильность задания региона
@@ -79,11 +88,9 @@ def history():
     # Если пользователь не авторизовался, то возвращаем его к странице авторизации
     if session.get("user_id"):
         # Читаем из БД список запросов
-        items = Item.get_elements()
-        # Формируем таблицу
-        table = ItemTable(items)
-        # Возвращаем страницу с интегрированной таблицей
-        return render_template("history.html", tables=table)
+        items = Item.get_elements(session["user_id"])
+        # Возвращаем страницу с элементами вместо таблицы
+        return render_template("history.html", items=items)
     else:
         return redirect("login")
 
@@ -103,13 +110,14 @@ class Item(object):
         self.created = created
 
     @classmethod
-    def get_elements(cls):
+    def get_elements(cls, user_id):
         """
             Метод для получения списка запросов из БД
+        :param user_id: ID пользователя
         :return: список запросов
         """
         # Читаем из БД список запросов для текущего пользователя
-        rows = db_session.query(Request).filter(Request.user_id == session["user_id"]).order_by(desc(Request.created)).all()
+        rows = db_session.query(Request).filter(Request.user_id == user_id).order_by(desc(Request.created)).all()
         id_n = 1
         items_for_table = []
         # Обрабатываем полученный список
@@ -134,27 +142,26 @@ class Item(object):
         return items_for_table
 
     @classmethod
-    def get_element_by_id(cls, id):
+    def get_element_by_id(cls, tab_id, user_id):
         """
             Получаем конкретный элемент из таблицы
-        :param id: номер требуемего элемента
+        :param tab_id: номер требуемого элемента
+        :param user_id: ID пользователя
         :return: элемент из таблицы
         """
-        return [i for i in cls.get_elements() if i.tab_id == id][0]
+        items = cls.get_elements(user_id)
+        return [i for i in items if i.tab_id == tab_id][0]
 
-# Создание таблицы для вывода на странице История
-class ItemTable(Table):
-    # Атрибуты таблицы, которые будут использованы при ввыоде ее на экран
-    classes = ["table", "table-bordered"]
-    tab_id = Col("Номер запроса")
-    region = Col('Регион')
-    text_request = Col('Запрос')
-    vacancies_numbers = Col("Кол-во вакансий")
-    status = Col("Статус")
-    created = Col("Создан")
-
-    name = LinkCol('Смотреть', 'flask_parser.single_item',
-                   url_kwargs=dict(id='tab_id'))
+# Пока отключаем flask-table из-за проблем совместимости
+# class ItemTable(Table):
+#     classes = ["table", "table-bordered"]
+#     tab_id = Col("Номер запроса")
+#     region = Col('Регион')
+#     text_request = Col('Запрос')
+#     vacancies_numbers = Col("Кол-во вакансий")
+#     status = Col("Статус")
+#     created = Col("Создан")
+#     name = LinkCol('Смотреть', 'flask_parser.single_item', url_kwargs=dict(id='tab_id'))
 
 
 
@@ -163,13 +170,30 @@ def single_item(id):
     # Эта страница доступна только для авторизованного пользователя
     if session["user_id"]:
         # Достаем из списка требуемый элемент
-        element = Item.get_element_by_id(id)
+        element = Item.get_element_by_id(id, session["user_id"])
         # Достаем из БД имя файла с результатами обработки запроса
-        row: Request = db_session.query(Request).filter(Request.id == element.request_id).one()
+        try:
+            row: Request = db_session.query(Request).filter(
+                Request.id == element.request_id,
+                Request.user_id == session["user_id"]  # Проверяем права доступа
+            ).one()
+        except Exception:
+            flash("Запрос не найден или нет прав доступа")
+            return redirect("/history")
+            
         if row.file_name is not None:
             # Читаем результаты обработки запроса из файла
-            with open(row.file_name, "r") as f:
-                result: json = json.load(f)
+            try:
+                import os
+                if not os.path.exists(row.file_name):
+                    flash("Файл с результатами не найден")
+                    return render_template("request-view.html", description=[], keyskills=[], salaries=[])
+                    
+                with open(row.file_name, "r", encoding='utf-8') as f:
+                    result: json = json.load(f)
+            except (IOError, json.JSONDecodeError) as e:
+                flash(f"Ошибка при чтении результатов: {e}")
+                return render_template("request-view.html", description=[], keyskills=[], salaries=[])
             # Обрабатываем результаты запроса
             description_skills: dict = result['description']
             key_skills: dict = result['keyskills']

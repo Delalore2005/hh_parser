@@ -25,12 +25,19 @@ class HHRequest:
 
     def set_region(self, name: str) ->None:
         j_params = {'text': name }
-        j_result = req.get('https://api.hh.ru/suggests/areas', params=j_params).json()
-        if j_result["items"]:
-            self.i_region_id = j_result["items"][0]["id"]
-            return j_result
-        else:
-            raise ValueError("Регион не найден.")
+        try:
+            response = req.get('https://api.hh.ru/suggests/areas', params=j_params, timeout=10)
+            response.raise_for_status()
+            j_result = response.json()
+            if j_result["items"]:
+                self.i_region_id = j_result["items"][0]["id"]
+                return j_result
+            else:
+                raise ValueError("Регион не найден.")
+        except req.exceptions.RequestException as e:
+            raise ConnectionError(f"Ошибка соединения с API HH.ru: {e}")
+        except (KeyError, IndexError) as e:
+            raise ValueError(f"Ошибка обработки ответа от API: {e}")
 
     def set_parser(self, hhparser):
         self._o_parser = hhparser
@@ -56,12 +63,16 @@ class HHRequest:
                         'per_page': 100
             }
 
-            j_result = req.get(self._s_url, params=j_params)
-
-            if j_result.status_code != 200:
+            try:
+                response = req.get(self._s_url, params=j_params, timeout=10)
+                response.raise_for_status()
+                j_result = response.json()
+            except req.exceptions.RequestException as e:
+                print(f"Ошибка при запросе вакансий: {e}")
                 return []
-
-            j_result = j_result.json()
+            except ValueError as e:
+                print(f"Ошибка обработки JSON: {e}")
+                return []
             if not j_result['items']:
                 break
 
@@ -76,4 +87,13 @@ class HHRequest:
         return self._l_urls_vacancies
 
     def process_url(self, url: str) -> list:
-        return self._o_parser.parse(req.get(url).json())
+        try:
+            response = req.get(url, timeout=10)
+            response.raise_for_status()
+            return self._o_parser.parse(response.json())
+        except req.exceptions.RequestException as e:
+            print(f"Ошибка при обработке URL {url}: {e}")
+            return []
+        except ValueError as e:
+            print(f"Ошибка обработки JSON для URL {url}: {e}")
+            return []

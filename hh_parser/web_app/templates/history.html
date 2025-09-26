@@ -111,7 +111,54 @@
                 </div>
                 <div class="card-body">
                     <div class="table-responsive">
-                        {{ tables }}
+                        {% if items %}
+                        <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+                            <thead>
+                                <tr>
+                                    <th>Номер запроса</th>
+                                    <th>Регион</th>
+                                    <th>Запрос</th>
+                                    <th>Кол-во вакансий</th>
+                                    <th>Статус</th>
+                                    <th>Создан</th>
+                                    <th>Действия</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in items %}
+                                <tr>
+                                    <td>{{ item.tab_id }}</td>
+                                    <td>{{ item.region }}</td>
+                                    <td>{{ item.text_request }}</td>
+                                    <td>{{ item.vacancies_numbers }}</td>
+                                    <td>
+                                        {% if item.status == 'Инициализирован' %}
+                                            <span class="badge badge-secondary">{{ item.status }}</span>
+                                        {% elif item.status == 'В обработке' %}
+                                            <span class="badge badge-warning">{{ item.status }}</span>
+                                        {% elif item.status == 'Завершен' %}
+                                            <span class="badge badge-success">{{ item.status }}</span>
+                                        {% else %}
+                                            <span class="badge badge-danger">{{ item.status }}</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>{{ item.created.strftime('%d.%m.%Y %H:%M') if item.created else '-' }}</td>
+                                    <td>
+                                        {% if item.status == 'Завершен' %}
+                                            <a href="{{ url_for('flask_parser.single_item', id=item.tab_id) }}" class="btn btn-primary btn-sm">Смотреть</a>
+                                        {% else %}
+                                            <span class="text-muted">Ожидание</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                        {% else %}
+                        <div class="text-center py-4">
+                            <p class="text-muted">У вас пока нет запросов. <a href="{{ url_for('flask_parser.requests') }}">Создать первый запрос</a></p>
+                        </div>
+                        {% endif %}
                     </div>
                 </div>
             </div>

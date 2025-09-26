@@ -8,7 +8,9 @@ from .database import db_session
 def main():
     # Читаем конфигурационные параметры
     config = cfg.ConfigParser()
-    config.read("../web_app/hh_config.ini")
+    import os
+    config_path = os.path.join(os.path.dirname(__file__), "../web_app/hh_config.ini")
+    config.read(config_path)
     sqlite_db = config["SQLite"]["path"]
     file_folder = config["Json"]["path"]
 

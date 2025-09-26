@@ -33,16 +33,16 @@ def read_requests(db_session):
 
 
 
-def process_request(db_path, file_folder, row_request):
+def process_request(db_session, file_folder, row_request):
     '''
         Функция обработки запроса, прочитанного из БД
-    :param db_path: путь к БД
+    :param db_session: сессия БД
     :param file_folder: путь к файлам с результатами
-    :param db_row: запрос, прочитанный из БД
+    :param row_request: запрос, прочитанный из БД
     '''
 
     # Меняем статус на "В обработке"
-    update_status(db_path, row_request, 1)
+    update_status(db_session, row_request, 1)
     # Задаем начальные значения поиска
     s_url = 'https://api.hh.ru/vacancies?area=#'
 
@@ -52,7 +52,11 @@ def process_request(db_path, file_folder, row_request):
     o_pars_key_skills = hk.HHParserKeySkills()
 
     # Загружаем вспомогательные файлы для парсера описаний вакансий
-    o_pars_description.load_help_files("ignore_terms.txt", "double_terms.txt")
+    import os
+    current_dir = os.path.dirname(__file__)
+    ignore_file = os.path.join(current_dir, "ignore_terms.txt")
+    double_file = os.path.join(current_dir, "double_terms.txt")
+    o_pars_description.load_help_files(ignore_file, double_file)
 
     # Создаем класс для работы с парсерами
     o_hhrequest = hr.HHRequest(o_pars_description)
@@ -73,7 +77,7 @@ def process_request(db_path, file_folder, row_request):
     #}
 
     if not l_urls:
-        update_status(db_path, row_request, 2)
+        update_status(db_session, row_request, 2)
         print("По Вашему запросу вакансий не найдено")
     else:
         i_number_vacancies = 0
@@ -87,8 +91,16 @@ def process_request(db_path, file_folder, row_request):
         # Парсим список ссылок на страницы вакансий
         for s_url in l_urls[0:50]:
             # Получаем страницу вакансии
-            # , proxies=proxies
-            j_vacancy = req.get(url=s_url).json()
+            try:
+                response = req.get(url=s_url, timeout=10)
+                response.raise_for_status()
+                j_vacancy = response.json()
+            except req.exceptions.RequestException as e:
+                print(f"Ошибка при получении вакансии {s_url}: {e}")
+                continue
+            except ValueError as e:
+                print(f"Ошибка обработки JSON для вакансии {s_url}: {e}")
+                continue
 
             # Добавляем навыки извлеченные из описания и ключевых навыков
             add_skills(d_description, o_pars_description.parse(j_vacancy))
@@ -113,10 +125,15 @@ def process_request(db_path, file_folder, row_request):
         # Записываем словарь в формате json в файл, в указанный каталог
         file_name: str = file_folder + "/" + str(row_request.user_id) + "-" + "".join(row_request.text_request) + "-"\
                                      + row_request.region + "-" + time.strftime("%Y%m%d%H%M", time.localtime())
-        with open(file_name, "w") as f:
-            json.dump(d_sum, f)
+        try:
+            with open(file_name, "w", encoding='utf-8') as f:
+                json.dump(d_sum, f, ensure_ascii=False, indent=2)
+        except IOError as e:
+            print(f"Ошибка при записи файла {file_name}: {e}")
+            update_status(db_session, row_request, 2)  # Меняем статус на ошибка
+            return
         # Обновляем запись с результатами запроса
-        update_request(db_path, row_request, file_name, i_number_vacancies)
+        update_request(db_session, row_request, file_name, i_number_vacancies)
 
 
 def add_skills(sum_skills: dict, skills_to_add: list):
